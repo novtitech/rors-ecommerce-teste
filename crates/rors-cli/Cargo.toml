@@ -1,0 +1,37 @@
+[package]
+name = "rors-cli"
+description = "CLI do Rust on Rails"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rors"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+# Orçamento de bundle pelo tamanho em gzip (ADR 0358).
+flate2.workspace = true
+heck.workspace = true
+# Linhas dos caminhos no `check boundaries` (ADR 0055); o `syn` já é usado pelas macros.
+proc-macro2 = { workspace = true, features = ["span-locations"] }
+rors-contract.workspace = true
+rors-cron.workspace = true
+rors-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+syn = { workspace = true, features = ["visit"] }
+time.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+rors.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

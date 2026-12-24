@@ -1,0 +1,26 @@
+[package]
+name = "rors-macros"
+description = "Macros procedurais do Rust on Rails"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+askama_derive.workspace = true
+fluent-syntax.workspace = true
+proc-macro2.workspace = true
+rors-cron.workspace = true
+quote.workspace = true
+sqlparser.workspace = true
+syn.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

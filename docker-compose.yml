@@ -1,0 +1,127 @@
+# Gerado por `rors deploy coolify --eject compose` (ADR 0467). O arquivo é do projeto: edite à vontade.
+#
+# No Coolify: + New → Resource → o repositório → Build Pack "Docker Compose", com
+#   Base Directory: /   e   Docker Compose Location: /docker-compose.yml
+#   (repositório de teste: o build usa a cópia do framework em crates/, pelo
+#   examples/ecommerce/Dockerfile.repo)
+# Na aba "Environment Variables", preencha as que o Coolify marcar como obrigatórias.
+# O serviço web recebe o domínio (SERVICE_URL_WEB_3000); o proxy do Coolify termina o TLS e
+# fala HTTP com o app. O web confia no X-Forwarded-For das redes privadas, onde fica o proxy,
+# para o limite de requisições usar o IP do cliente (ADR 0471): não publique a porta do app.
+#
+# A cada versão, o `migrate` roda `db migrate` e termina; o web e o worker só sobem depois
+# dele, e o Coolify só troca o tráfego quando o `health` do web responde 200 (ADR 0466).
+# Outros segredos (chaves do S3…): acrescente `- RORS__SECAO__CHAVE=${RORS__SECAO__CHAVE:?}` ao
+# environment dos serviços que os usam. Nunca escreva o valor aqui.
+services:
+  migrate:
+    build:
+      context: .
+      dockerfile: examples/ecommerce/Dockerfile.repo
+    image: ecommerce:0.1.0
+    command: ["db", "migrate"]
+    restart: "no"
+    environment:
+      - RORS_ENV=production
+      - RORS__SERVER__HOST=0.0.0.0
+      - RORS__SERVER__PORT=3000
+      - RORS__APP__URL=${SERVICE_URL_WEB}
+      - RORS__DATABASE__URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/${POSTGRES_DB:-ecommerce}
+      - RORS__DATABASE__ALLOW_INSECURE_TLS=true
+      - RORS__MAILER__FROM=${RORS__MAILER__FROM:-App <nao-responda@example.com>}
+      - RORS__MAILER__DELIVERY=smtp
+      - RORS__MAILER__SMTP__HOST=mailpit
+      - RORS__MAILER__SMTP__PORT=1025
+      - RORS__MAILER__SMTP__TLS=none
+      - RORS__MAILER__SMTP__ALLOW_INSECURE_PLAINTEXT=true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: examples/ecommerce/Dockerfile.repo
+    image: ecommerce:0.1.0
+    command: ["serve"]
+    restart: unless-stopped
+    environment:
+      - SERVICE_URL_WEB_3000
+      - 'RORS__SECURITY__RATE_LIMIT__TRUSTED_PROXIES=["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]'
+      - RORS_ENV=production
+      - RORS__SERVER__HOST=0.0.0.0
+      - RORS__SERVER__PORT=3000
+      - RORS__APP__URL=${SERVICE_URL_WEB}
+      - RORS__DATABASE__URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/${POSTGRES_DB:-ecommerce}
+      - RORS__DATABASE__ALLOW_INSECURE_TLS=true
+      - RORS__MAILER__FROM=${RORS__MAILER__FROM:-App <nao-responda@example.com>}
+      - RORS__MAILER__DELIVERY=smtp
+      - RORS__MAILER__SMTP__HOST=mailpit
+      - RORS__MAILER__SMTP__PORT=1025
+      - RORS__MAILER__SMTP__TLS=none
+      - RORS__MAILER__SMTP__ALLOW_INSECURE_PLAINTEXT=true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/ecommerce", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # Com jobs.scheduler_in_worker (padrão), o agendador dos jobs com cron roda aqui (ADR 0046).
+  worker:
+    build:
+      context: .
+      dockerfile: examples/ecommerce/Dockerfile.repo
+    image: ecommerce:0.1.0
+    command: ["worker"]
+    restart: unless-stopped
+    environment:
+      - RORS_ENV=production
+      - RORS__SERVER__HOST=0.0.0.0
+      - RORS__SERVER__PORT=3000
+      - RORS__APP__URL=${SERVICE_URL_WEB}
+      - RORS__DATABASE__URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/${POSTGRES_DB:-ecommerce}
+      - RORS__DATABASE__ALLOW_INSECURE_TLS=true
+      - RORS__MAILER__FROM=${RORS__MAILER__FROM:-App <nao-responda@example.com>}
+      - RORS__MAILER__DELIVERY=smtp
+      - RORS__MAILER__SMTP__HOST=mailpit
+      - RORS__MAILER__SMTP__PORT=1025
+      - RORS__MAILER__SMTP__TLS=none
+      - RORS__MAILER__SMTP__ALLOW_INSECURE_PLAINTEXT=true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${SERVICE_USER_POSTGRES}
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_POSTGRES}
+      - POSTGRES_DB=${POSTGRES_DB:-ecommerce}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Recebe os e-mails do app sem entregá-los (ADR 0470). Os e-mails levam links com token: a
+  # interface no domínio do serviço pede o usuário e a senha que o Coolify gera.
+  mailpit:
+    image: axllent/mailpit:v1.34
+    restart: unless-stopped
+    environment:
+      - SERVICE_URL_MAILPIT_8025
+      - MP_UI_AUTH=${SERVICE_USER_MAILPIT}:${SERVICE_PASSWORD_MAILPIT}
+
+volumes:
+  postgres-data:

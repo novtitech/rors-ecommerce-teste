@@ -1,0 +1,37 @@
+[package]
+name = "rors-record"
+description = "Camada de dados do Rust on Rails: conexão, transações e migrations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["sqlite", "postgres"]
+sqlite = ["sqlx/sqlite-bundled", "dep:libsqlite3-sys"]
+postgres = ["sqlx/postgres"]
+
+[dependencies]
+# Só impõe o mínimo sem a vulnerabilidade RUSTSEC-2026-0459 (SQLite 3.54) também em apps que
+# usam o crate; quem compila e embute o SQLite continua sendo o sqlx (`sqlite-bundled`).
+libsqlite3-sys = { version = "0.40", default-features = false, optional = true }
+linkme.workspace = true
+rors-contract.workspace = true
+rors-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# `json`: colunas JSON como campo de Record (`Json<T>`, ADR 0359); `uuid`: o tipo `Uuid` (ADR 0417).
+sqlx = { workspace = true, features = ["time", "json", "uuid"] }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# Já no workspace (`rors-web`, `rors-jobs`): só por trás do `Uuid` dos Records (ADR 0417).
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
